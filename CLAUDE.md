@@ -112,18 +112,25 @@ Configs: only two shipped — [`configs/claude.yaml`](configs/claude.yaml)
 ## Output of one run
 
 ```
-runs/<runner>_<model>/<run-label>/<task>_<hash>/
+runs/<runner>_<model>/<task>_<Adj><Physicist>_<hex8>/
 ├── workspace/         agent's filesystem (rw inside sandbox)
 │   ├── results/       null-filled YAMLs — agent fills these in place
 │   ├── bin/           run-analysis + agent CLI on $PATH
-│   └── papers/        symlink to the paper PDF
+│   ├── papers/        copy of the paper PDF
+│   ├── prompt.txt     prompt given to the agent
+│   └── session.jsonl  agent transcript (see below)
+├── .<runner>*_home/   per-run fake $HOME (e.g. .claude_home): the CLI's own logs and state
 ├── eval/
 │   ├── score.json     primary metric output (relative L²)
 │   ├── plots/         reference vs agent histograms
 │   └── judge_*.{json,md}   only if --judge was passed
-├── run_info.json      wall_s, cost_usd, tokens
-└── *.stream.jsonl     raw agent transcript
+└── run_info.json      wall_s, cost_usd, tokens
 ```
+
+`session.jsonl` is written by the harness on the host from the agent CLI's
+stdout stream (forge's is rebuilt post-run from its SQLite DB). Usage/cost
+accounting and the judge read it. It sits inside the rw-mounted workspace, so
+the agent can read or modify it during the run.
 
 `score.json` key fields: `task_id`, `n_bins`, `n_filled`,
 `normalization.{Delta, relative_l2}`, `shape.{relative_l2, jensen_shannon}`.
