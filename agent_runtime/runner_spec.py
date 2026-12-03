@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Literal
@@ -427,11 +428,34 @@ class DeclarativeRunner(Runner):
         s = self._spec
         env = dict(env)
 
+        # JSON-stream CLIs carry their whole record on stdout. Their stderr
+        # (CLI warnings, container-engine notices, anything written to the
+        # CLI's fd 2 from inside the sandbox) goes to its own file next to
+        # the transcript, so session.jsonl stays one JSON object per line.
+        # Text-format runners keep stderr merged; their terminal stream is
+        # not the authoritative record.
+        stderr_path = None
+        stderr_target = subprocess.STDOUT
+        if s.stream_format == "stream_json":
+            stderr_path = Path(output_file).parent / CLI_STDERR_LOG
+            stderr_target = open(stderr_path, "wb")
+        try:
+            self._run_process(
+                cmd, prompt, sandbox, env, output_file, walltime_s, stderr_target, stderr_path
+            )
+        finally:
+            if stderr_path is not None:
+                stderr_target.close()
+
+    def _run_process(
+        self, cmd, prompt, sandbox, env, output_file, walltime_s, stderr_target, stderr_path
+    ):
+        s = self._spec
         popen_kwargs: dict = {
             "cwd": sandbox,
             "env": env,
             "stdout": subprocess.PIPE,
-            "stderr": subprocess.STDOUT,
+            "stderr": stderr_target,
             "start_new_session": True,
         }
         if s.prompt_via == "stdin":
@@ -473,7 +497,23 @@ class DeclarativeRunner(Runner):
                     post_hook(Path(sandbox))
 
         if rc != 0:
+            if stderr_path is not None:
+                _print_stderr_tail(stderr_target, stderr_path)
             raise subprocess.CalledProcessError(rc, cmd)
+
+
+CLI_STDERR_LOG = "cli_stderr.log"
+
+
+def _print_stderr_tail(handle, path: Path, n_lines: int = 20) -> None:
+    """Show the end of the CLI's stderr when it fails; the full log stays on disk."""
+    handle.flush()
+    lines = path.read_text(errors="replace").splitlines()
+    if not lines:
+        return
+    print(f"  Last {min(n_lines, len(lines))} lines of {path}:", file=sys.stderr)
+    for line in lines[-n_lines:]:
+        print(f"    {line}", file=sys.stderr)
 
 
 def register_declarative(spec: RunnerSpec) -> None:

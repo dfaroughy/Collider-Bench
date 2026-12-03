@@ -240,6 +240,31 @@ def test_flag_prompt_popen_gets_devnull_stdin_merged_stderr_and_a_new_session(wo
     assert rec.proc.stdin.writes == [] and not rec.proc.stdin.closed
 
 
+def test_stream_json_stderr_goes_to_its_own_log_next_to_the_transcript(world):
+    rec = world(stream_format="stream_json", lines=[_RESULT + "\n"])
+    ((_argv, kwargs),) = rec.popen_calls
+    handle = kwargs["stderr"]
+    assert handle is not subprocess.STDOUT
+    assert Path(handle.name) == rec.out.parent / "cli_stderr.log"
+    assert handle.closed  # closed after the run
+    assert _text(rec) == _RESULT + "\n"  # transcript holds stdout only
+
+
+def test_failed_stream_json_run_prints_the_stderr_tail(world, monkeypatch, capsys):
+    inner = subprocess.Popen
+
+    def popen_writing_stderr(argv, **kwargs):
+        kwargs["stderr"].write(b"warning: first\nerror: auth failed\n")
+        return inner(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", popen_writing_stderr)
+    with pytest.raises(subprocess.CalledProcessError):
+        world(stream_format="stream_json", rc=1)
+    err = capsys.readouterr().err
+    assert "cli_stderr.log" in err and "error: auth failed" in err
+    assert (world.rec.out.parent / "cli_stderr.log").read_text().endswith("auth failed\n")
+
+
 def test_env_is_copied_before_launch_and_the_callers_dict_is_untouched(world):
     env = {"K": "v"}
     rec = world(env=env)
