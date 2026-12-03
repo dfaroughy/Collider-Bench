@@ -167,6 +167,7 @@ from the agent during the run.
   plain functions called directly by `score.py`.
 - No dual-schema `score.json` (both `series.*` and `metrics.*`) — the new
   schema is metric-name-keyed and that's the only one written.
-- No `final_score.combined` denormalization into `run_info.json` — read
-  `eval/score.json` if you want a run's score.
+- No combined score. `run_info.json`'s `final_score` copies only headline
+  numbers (relative L², JSD, Delta, n_filled/n_bins, or the error); the full
+  record is `eval/score.json`.
 - Tasks no longer declare `[metrics].report` — both metrics always run.

@@ -244,6 +244,21 @@ def _load_score_inputs(
             },
         )
 
+    problem = histograms.structure_problem(ref_hist.bins, pred_hist.bins, ref_series, pred_series)
+    if problem is not None:
+        n_bins = len(ref_series.values)
+        return (
+            rp,
+            None,
+            {
+                "task_id": rp["task_id"],
+                "paper": task["paper"],
+                "n_bins": n_bins,
+                "n_filled": histograms.count_valid(pred_series.values[:n_bins]),
+                "error": f"cannot score: {problem}",
+            },
+        )
+
     aligned = histograms.align(ref_series, pred_series, ref_hist.bins)
     return rp, aligned, None
 

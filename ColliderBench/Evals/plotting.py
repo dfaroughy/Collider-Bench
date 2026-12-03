@@ -1,7 +1,7 @@
 """CMS-style comparison plots: reference vs agent recast.
 
 Produces two PNGs per histogram:
-    <stem>_yield.png   — bin contents (Events/bin or Events/GeV)
+    <stem>_yield.png   — bin contents (Events, Events/bin or Events/GeV)
     <stem>_shape.png   — unit-area-normalized fractions per bin
 
 Each figure has a top panel (CMS as filled, Recast as step, hatched
@@ -103,7 +103,8 @@ def plot_comparison(
       - ("shape",)         — shape-only tasks: yield plot would be misleading.
       - ("yield",)         — yield-only tasks: shape plot would be redundant.
     """
-    if plot_mode not in {"Events/bin", "Events/GeV"}:
+    # "Events" and "Events/bin" both plot raw bin contents; only the y label differs.
+    if plot_mode not in {"Events", "Events/bin", "Events/GeV"}:
         raise ValueError(f"Unknown plot_mode {plot_mode!r}")
     valid = {"yield", "shape"}
     bad = set(which) - valid

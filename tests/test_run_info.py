@@ -128,34 +128,32 @@ def test_finalize_duration_present_only_with_started_at_and_rounded(
 # ── finalize_run_info: final_score ──────────────────────────────────────────
 
 
-def test_final_score_shape_maps_overall_keys(tmp_path, fake_usage):
+def test_final_score_copies_headline_metrics_from_score_json(tmp_path, fake_usage):
     scores = {
-        "overall_shape": 0.1,
-        "overall_normalization": 0.2,
-        "overall_combined": 0.3,
+        "score_mode": "shape_norm",
         "n_filled": 4,
-        "n_bins": 5,
-        "shape": {"ignored": True},
+        "n_bins": 4,
+        "shape": {"relative_l2": 0.1, "jensen_shannon": 0.02, "p_value": 0.5},
+        "normalization": {"relative_l2": 0.2, "Delta": 0.3, "rmsle": 0.4},
     }
     run_info.finalize_run_info(tmp_path, exit_code=0, scores=scores)
     assert _read(tmp_path / "run_info.json")["final_score"] == {
-        "shape": 0.1,
-        "normalization": 0.2,
-        "combined": 0.3,
+        "score_mode": "shape_norm",
         "n_filled": 4,
-        "n_bins": 5,
+        "n_bins": 4,
+        "shape_relative_l2": 0.1,
+        "jensen_shannon": 0.02,
+        "normalization_relative_l2": 0.2,
+        "Delta": 0.3,
     }
 
 
-def test_final_score_missing_keys_are_null_and_none_scores_omits_block(tmp_path, fake_usage):
-    run_info.finalize_run_info(tmp_path, exit_code=0, scores={"n_bins": 7})
-    assert _read(tmp_path / "run_info.json")["final_score"] == {
-        "shape": None,
-        "normalization": None,
-        "combined": None,
-        "n_filled": None,
-        "n_bins": 7,
-    }
+def test_final_score_records_errors_and_none_scores_omits_block(tmp_path, fake_usage):
+    scores = {"n_bins": 7, "n_filled": 5, "error": "cannot score: 2 of 7 ..."}
+    run_info.finalize_run_info(tmp_path, exit_code=0, scores=scores)
+    final = _read(tmp_path / "run_info.json")["final_score"]
+    assert final["error"] == scores["error"] and (final["n_filled"], final["n_bins"]) == (5, 7)
+    assert final["shape_relative_l2"] is None and final["Delta"] is None
     other = tmp_path / "other"
     other.mkdir()  # finalize_run_info does not create the directory
     run_info.finalize_run_info(other, exit_code=0, scores=None)

@@ -70,6 +70,24 @@ def _aggregate_usage(
     return usage_total
 
 
+def _final_score(scores: dict) -> dict:
+    """Headline numbers from eval/score.json (the full record stays there)."""
+    shape = scores.get("shape") or {}
+    norm = scores.get("normalization") or {}
+    final = {
+        "score_mode": scores.get("score_mode"),
+        "n_filled": scores.get("n_filled"),
+        "n_bins": scores.get("n_bins"),
+        "shape_relative_l2": shape.get("relative_l2"),
+        "jensen_shannon": shape.get("jensen_shannon"),
+        "normalization_relative_l2": norm.get("relative_l2"),
+        "Delta": norm.get("Delta"),
+    }
+    if "error" in scores:
+        final["error"] = scores["error"]
+    return final
+
+
 def _session_log_digests(session_logs: list[Path] | None, recast_dir: Path) -> list[dict]:
     """Path (relative to the run dir when possible), size and SHA-256 per log."""
     digests = []
@@ -119,13 +137,7 @@ def finalize_run_info(
         if started_at is not None:
             info["duration_wall_s"] = round(time.time() - started_at, 2)
         if scores is not None:
-            info["final_score"] = {
-                "shape": scores.get("overall_shape"),
-                "normalization": scores.get("overall_normalization"),
-                "combined": scores.get("overall_combined"),
-                "n_filled": scores.get("n_filled"),
-                "n_bins": scores.get("n_bins"),
-            }
+            info["final_score"] = _final_score(scores)
         runner = info.get("runner") or ""
         model = info.get("model") or ""
         usage = _aggregate_usage(session_logs, runner, model)

@@ -135,13 +135,61 @@ def _as_float(v: Any) -> float | None:
     return f
 
 
+def _same_bin(a: Bin, b: Bin) -> bool:
+    if a.low is not None or a.high is not None:
+        return (
+            a.low is not None
+            and a.high is not None
+            and b.low is not None
+            and b.high is not None
+            and math.isclose(a.low, b.low, rel_tol=1e-9, abs_tol=1e-12)
+            and math.isclose(a.high, b.high, rel_tol=1e-9, abs_tol=1e-12)
+        )
+    return a.label == b.label
+
+
+def count_valid(values: list[Any]) -> int:
+    """Number of entries that are finite numbers."""
+    return sum(1 for v in values if _as_float(v) is not None)
+
+
+def structure_problem(
+    ref_bins: list[Bin], pred_bins: list[Bin], reference: Series, prediction: Series
+) -> str | None:
+    """Why a prediction cannot be scored against the reference, or None.
+
+    Scoring requires the prediction to keep the template's bins exactly and to
+    give a finite number in every bin. Anything else is reported instead of
+    being truncated or dropped, which would score a partial answer.
+    """
+    n = len(reference.values)
+    if len(ref_bins) != n or count_valid(reference.values) != n:
+        return "reference histogram is incomplete (missing or non-numeric values)"
+    if len(pred_bins) != len(ref_bins):
+        return f"prediction has {len(pred_bins)} bins; the template has {len(ref_bins)}"
+    for i, (r, p) in enumerate(zip(ref_bins, pred_bins, strict=True)):
+        if not _same_bin(r, p):
+            return f"prediction bin {i} differs from the template's bin edges"
+    if len(prediction.values) != n:
+        return f"prediction has {len(prediction.values)} values for {n} bins"
+    bad = [i for i, v in enumerate(prediction.values) if _as_float(v) is None]
+    if bad:
+        return (
+            f"{len(bad)} of {n} prediction values are missing or not finite numbers "
+            f"(bins {bad[:10]})"
+        )
+    return None
+
+
 def align(reference: Series, prediction: Series, bins: list[Bin]) -> Aligned:
-    """Align two series by index; keep only bins where both are non-null."""
+    """Align two series by index; keep only bins where both are finite numbers.
+
+    The scorer calls `structure_problem` first, so for scored runs every bin
+    survives. `n_filled` counts prediction entries that are finite numbers.
+    """
     n_bins = len(reference.values)
     n = min(len(reference.values), len(prediction.values))
-    n_filled = sum(
-        1 for i in range(n_bins) if i < len(prediction.values) and prediction.values[i] is not None
-    )
+    n_filled = count_valid(prediction.values[:n_bins])
     ref_vals = np.asarray([_as_float(reference.values[i]) or 0.0 for i in range(n)], dtype=float)
     pred_vals = np.asarray([_as_float(prediction.values[i]) or 0.0 for i in range(n)], dtype=float)
     mask = np.asarray(

@@ -62,7 +62,9 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(score, "_TASKS_ROOT", tasks)
     counter = {"n": 0}
 
-    def go(ref, pred, *, mode="shape_norm", tolerance=0.0, metrics_block=True, **kwargs):
+    def go(
+        ref, pred, *, mode="shape_norm", tolerance=0.0, metrics_block=True, pred_doc=None, **kwargs
+    ):
         counter["n"] += 1
         task_id = f"T{counter['n']}"
         task = tasks / task_id
@@ -78,7 +80,7 @@ def run(tmp_path, monkeypatch):
         results = run_dir / "workspace" / "results"
         results.mkdir(parents=True)
         (run_dir / "run_info.json").write_text(json.dumps({"task_id": task_id}))
-        (results / "h.yaml").write_text(yaml.safe_dump(_hist(pred)))
+        (results / "h.yaml").write_text(yaml.safe_dump(pred_doc or _hist(pred)))
         return score.score_run(run_dir, **kwargs)
 
     return go
@@ -132,10 +134,10 @@ def test_invalid_mode_raises_value_error(run):
 
 
 def test_base_fields(run, bc_recorder):
-    out = run(_REF, [10, None, 30, 40])
+    out = run(_REF, [10, 25, 30, 40])
     assert out["task_id"].startswith("T")
     assert (out["paper"], out["header_name"]) == ("P", "Y")
-    assert (out["n_bins"], out["n_filled"]) == (4, 3)
+    assert (out["n_bins"], out["n_filled"]) == (4, 4)
 
 
 # ── perfect match ───────────────────────────────────────────────────────────
@@ -193,14 +195,42 @@ def test_spread_disagreement_gives_fractional_ratio_and_zero_norm_error(run, bc_
     assert n["rmsle"] == pytest.approx(0.251802, abs=1e-6)
 
 
-def test_unfilled_bins_are_dropped_from_both_blocks(run, bc_recorder):
-    out = run(_REF, [10, None, 30, 40])
-    assert out["n_bins"] == 4 and out["n_filled"] == 3
-    assert out["shape"]["relative_l2"] == 0.0
-    assert out["normalization"]["Delta"] == 0.0
-    # The shape block saw only the three bins filled on both sides.
-    ((pred, ref), _kwargs) = bc_recorder[0]
-    assert list(pred) == [10.0, 30.0, 40.0] and list(ref) == [10.0, 30.0, 40.0]
+# ── strict structure: report, never truncate or drop ────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("pred", "n_filled", "message"),
+    [
+        ([10, None, 30, 40], 3, "1 of 4 prediction values are missing or not finite"),
+        ([10, "n/a", 30, 40], 3, "1 of 4 prediction values are missing or not finite"),
+        ([10, float("nan"), 30, 40], 3, "1 of 4 prediction values are missing or not finite"),
+        ([None, None, None, None], 0, "4 of 4 prediction values are missing"),
+        ([10, 20, 30], 3, "prediction has 3 bins; the template has 4"),
+        ([10, 20, 30, 40, 50], 4, "prediction has 5 bins; the template has 4"),
+    ],
+)
+def test_incomplete_or_misbinned_prediction_is_an_error_not_a_score(
+    run, bc_recorder, pred, n_filled, message
+):
+    out = run(_REF, pred)
+    assert message in out["error"]
+    assert (out["n_bins"], out["n_filled"]) == (4, n_filled)
+    assert "shape" not in out and "normalization" not in out
+    assert bc_recorder == []
+
+
+def test_shifted_bin_edges_are_an_error(run, bc_recorder):
+    doc = _hist([10, 20, 30, 40])
+    doc["independent_variables"][0]["values"][2] = {"low": 2, "high": 2.5}
+    out = run(_REF, None, pred_doc=doc)
+    assert "prediction bin 2 differs from the template's bin edges" in out["error"]
+    assert "shape" not in out
+
+
+def test_incomplete_reference_is_an_error(run, bc_recorder):
+    out = run([10, None, 30, 40], [10, 20, 30, 40])
+    assert "reference histogram is incomplete" in out["error"]
+    assert bc_recorder == []
 
 
 # ── zero-yield / undefined metrics ──────────────────────────────────────────
