@@ -419,6 +419,9 @@ class ApptainerSandbox(Sandbox):
             self._engine(),
             "exec",
             "--cleanenv",  # don't leak host env; we set what we need below
+            # Don't bind the host $HOME or /tmp by default. Without this a repo
+            # under $HOME (runs/, tasks/shared/*/reference/) is writable inside.
+            "--contain",
             "--pwd",
             str(workspace),
             # Bind host paths to the same path inside the container so the
@@ -825,6 +828,45 @@ def get_sandbox(name: str | None = None) -> Sandbox:
     return inst
 
 
+# ── Transcript guard ────────────────────────────────────────────────────────
+
+# Flags our backends use to mount host paths; each takes "src:dst[:opts]".
+_BIND_FLAGS = ("-v", "--volume", "--bind", "-B")
+
+
+def _bind_sources(cmd: Sequence[str]) -> list[Path]:
+    """Host source paths of every mount in a rendered container command."""
+    sources: list[Path] = []
+    for i, arg in enumerate(cmd):
+        if arg in _BIND_FLAGS and i + 1 < len(cmd):
+            specs = cmd[i + 1]
+        elif "=" in arg and arg.split("=", 1)[0] in _BIND_FLAGS:
+            specs = arg.split("=", 1)[1]
+        else:
+            continue
+        for spec in specs.split(","):
+            source = spec.split(":", 1)[0]
+            if source:
+                sources.append(Path(source))
+    return sources
+
+
+def _assert_run_dir_unmounted(cmd: Sequence[str], run_dir: Path) -> None:
+    """Refuse a command that would mount the run dir (and so the transcript).
+
+    The agent transcript lives at <run>/session.jsonl, outside the workspace.
+    Mounting the run dir or any ancestor would make it agent-writable again.
+    """
+    run_dir = Path(run_dir).resolve()
+    for source in _bind_sources(cmd):
+        resolved = source.resolve()
+        if resolved == run_dir or resolved in run_dir.parents:
+            raise RuntimeError(
+                f"sandbox: mount source {source} contains the run directory {run_dir}; "
+                "the agent transcript would be writable inside the sandbox."
+            )
+
+
 # ── Back-compat shim for existing callers ───────────────────────────────────
 
 
@@ -846,7 +888,8 @@ def sandbox_command(
     | None. See get_sandbox() for resolution rules.
     """
     _materialize_papers_dir(workspace)
-    return get_sandbox(sandbox).wrap(
+    backend = get_sandbox(sandbox)
+    cmd, cleanup = backend.wrap(
         workspace,
         repo_root,
         inner_cmd,
@@ -857,3 +900,15 @@ def sandbox_command(
         home_files,
         home_credential_files,
     )
+    if backend.name == "none":
+        sys.stderr.write(
+            "sandbox: 'none' runs the agent on the host; it can modify its own "
+            "transcript (<run>/session.jsonl).\n"
+        )
+    else:
+        try:
+            _assert_run_dir_unmounted(cmd, Path(workspace).parent)
+        except RuntimeError:
+            cleanup()
+            raise
+    return cmd, cleanup

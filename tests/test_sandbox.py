@@ -605,3 +605,36 @@ def test_prepare_runner_cli_uses_image_binary_for_system_paths():
     rewritten, binds = _prepare_runner_cli(["/usr/bin/gemini", "-p", "hi"])
     assert rewritten == ["gemini", "-p", "hi"]
     assert binds == []
+
+
+# ── Transcript guard helpers ────────────────────────────────────────────────
+
+
+def test_bind_sources_reads_every_mount_flag_form():
+    from agent_runtime.sandbox import _bind_sources
+
+    cmd = [
+        "podman", "run", "-v", "/a:/a", "--volume=/b:/b:ro", "-e", "X=/not/a/mount",
+        "--bind", "/c:/c:ro,/d:/d", "-B", "/e:/e", "image",
+    ]  # fmt: skip
+    assert _bind_sources(cmd) == [Path(p) for p in ("/a", "/b", "/c", "/d", "/e")]
+
+
+def test_run_dir_guard_allows_children_and_rejects_the_run_dir_or_ancestors(tmp_path):
+    from agent_runtime.sandbox import _assert_run_dir_unmounted
+
+    run = tmp_path / "runs" / "r1"
+    ws = run / "workspace"
+    _assert_run_dir_unmounted(["-v", f"{ws}:{ws}", "-v", f"{run}/.claude_home:/h"], run)
+    for exposed in (run, run.parent, tmp_path):
+        with pytest.raises(RuntimeError, match="contains the run directory"):
+            _assert_run_dir_unmounted(["--bind", f"{exposed}:/x"], run)
+
+
+def test_sandbox_none_warns_that_the_transcript_is_unprotected(tmp_path, capsys):
+    ws = tmp_path / "run" / "workspace"
+    ws.mkdir(parents=True)
+    cmd, cleanup = sandbox_command(ws, tmp_path, ["agent"], sandbox="none")
+    cleanup()
+    assert cmd == ["agent"]
+    assert "can modify its own transcript" in capsys.readouterr().err

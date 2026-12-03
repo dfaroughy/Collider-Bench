@@ -329,6 +329,8 @@ def test_sandbox_command_materializes_papers_then_selects_the_backend_then_wraps
     seen: list = []
 
     class FakeBackend:
+        name = "fake"
+
         def wrap(self, *args):
             seen.append(("wrap", args))
             return ["cmd"], lambda: None
@@ -347,6 +349,8 @@ def test_sandbox_command_passes_wrap_arguments_positionally_with_defaults(world,
     captured = {}
 
     class FakeBackend:
+        name = "fake"
+
         def wrap(self, *args):
             captured["args"] = args
             return [], lambda: None

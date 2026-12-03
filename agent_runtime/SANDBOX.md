@@ -95,11 +95,12 @@ Add the backend name to `_ALLOWED_SANDBOX` in [`agent_runtime/config.py`](config
 3. **`/tmp` is fresh.** Prevents cross-run leakage and signals.
 4. **Every `Path` in `extra_ro_binds` is mounted read-only.** The launcher uses this to re-expose Python packages (`agent_runtime/`, per-agent `runtime/`) hidden by rule #1.
 5. **`cleanup()` is safe to call once after the wrapped process exits**, including on failure. Return `lambda: None` if nothing needs restoring.
-6. **Network can be left open.** The agent legitimately needs to reach the model API and public data sources (arxiv, HEPData, CMS Open Data). Backends that want egress filtering should document it.
+6. **The run directory is never mounted.** The agent transcript is written by the host to `<run>/session.jsonl`, one level above the workspace. No mount source may be the run directory or one of its ancestors; `sandbox_command` checks the final command and refuses to launch otherwise. Apptainer/Singularity run with `--contain` so the host `$HOME` and `/tmp` are not bound by default (a repo under `$HOME` would otherwise be writable inside).
+7. **Network can be left open.** The agent legitimately needs to reach the model API and public data sources (arxiv, HEPData, CMS Open Data). Backends that want egress filtering should document it.
 
 Anything else (PID/IPC namespace unshare, capability drop, user-namespace remap) is backend-specific and up to you.
 
 ## Known caveats
 
-- **`none`** provides no isolation. The passthrough exists for CI and free-range debugging on hosts without any container engine. Never score runs produced with `sandbox: none`.
+- **`none`** provides no isolation. The passthrough exists for CI and free-range debugging on hosts without any container engine. Never score runs produced with `sandbox: none`: the agent can also rewrite its own transcript, and the launcher prints a warning saying so.
 - **Container backends (Docker, Podman, Shifter)** need an image built with the benchmark toolchain (MadGraph, Pythia, Delphes, conda env). On HPC nodes without Docker, `podman-hpc migrate` is usually required to convert a locally built image.

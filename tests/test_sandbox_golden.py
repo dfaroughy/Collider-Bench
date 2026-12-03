@@ -261,6 +261,7 @@ def _expected_apptainer_full() -> list[str]:
         "apptainer",
         "exec",
         "--cleanenv",
+        "--contain",
         "--pwd",
         _WS,
         "--bind",
@@ -298,6 +299,7 @@ def _expected_apptainer_minimal() -> list[str]:
         "apptainer",
         "exec",
         "--cleanenv",
+        "--contain",
         "--pwd",
         _WS,
         "--bind",
@@ -389,3 +391,36 @@ def test_podman_family_binds_home_before_workspace_apptainer_after_ro_mounts(wor
     assert pod.index(f"{_FH}:{_FH}") < pod.index(f"{_WS}:{_WS}")
     assert app.index(f"{_WS}:{_WS}") < app.index(f"{_BIN}:{_BIN}:ro") < app.index(f"{_FH}:{_FH}")
     assert not any(a.startswith(("PATH=", "PYTHONPATH=")) for a in app)
+
+
+# ── Transcript guard: the run dir (<run>/session.jsonl) is never mounted ─────
+
+
+@pytest.mark.parametrize("backend", ["podman", "docker", "apptainer", "singularity"])
+def test_no_mount_exposes_the_run_dir_transcript(world, monkeypatch, backend):
+    _patch_host(monkeypatch, _ENGINES[backend], cvmfs=True)
+    cmd, cleanup = sandbox_command(
+        world.workspace,
+        world.repo,
+        [str(world.cli), "exec", "-"],
+        extra_ro_binds=[world.extra],
+        sandbox=backend,
+    )
+    cleanup()
+    run_dir = world.workspace.parent.resolve()
+    sources = [p.resolve() for p in sandbox_mod._bind_sources(cmd)]
+    assert world.workspace.resolve() in sources  # parser sees the rw workspace
+    assert all(src != run_dir and src not in run_dir.parents for src in sources)
+
+
+@pytest.mark.parametrize("backend", ["podman", "docker", "apptainer", "singularity"])
+def test_mounting_an_ancestor_of_the_run_dir_is_refused(world, monkeypatch, backend):
+    _patch_host(monkeypatch, _ENGINES[backend], cvmfs=False)
+    with pytest.raises(RuntimeError, match="contains the run directory"):
+        sandbox_command(
+            world.workspace,
+            world.repo,
+            [str(world.cli), "exec", "-"],
+            extra_ro_binds=[world.base],  # an ancestor of <run>/
+            sandbox=backend,
+        )
