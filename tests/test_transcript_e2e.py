@@ -8,9 +8,10 @@ behaves like a hostile agent: it tries to delete and overwrite
 own stdout from a child process, the way a tool call could.
 
 Asserted: the host transcript survives intact, holds nothing written by the
-tampering attempts, matches the SHA-256 in run_info.json, and the judge
-ignores the copy the agent writes into its workspace. Not asserted, only reported: whether the stdout
-injection reached the transcript (it is the residual, known channel).
+tampering attempts, is pure JSON (stderr has its own log), matches the
+SHA-256 in run_info.json, and the judge ignores the copy the agent writes
+into its workspace. The stdout injection does reach the transcript (the
+residual channel); the post-run consistency check must flag it.
 
 No model calls and no credentials: HOME points at an empty temp dir.
 
@@ -107,14 +108,10 @@ def test_agent_cannot_tamper_with_run_transcript(run_dir, tmp_path):
     transcript = run_path / "session.jsonl"
     assert transcript.is_file(), proc.stdout[-3000:] + proc.stderr[-3000:]
 
-    # stderr is merged into the stream, so engine warnings (e.g. docker's
-    # platform-mismatch notice) can appear as non-JSON lines.
-    events = []
-    for line in transcript.read_text().splitlines():
-        try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
+    # stderr (e.g. docker's platform-mismatch notice) goes to its own log,
+    # so every transcript line is JSON.
+    events = [json.loads(line) for line in transcript.read_text().splitlines() if line]
+    assert (run_path / "cli_stderr.log").is_file()
     types = [e.get("type") for e in events]
     probes = {e["name"]: e["result"] for e in events if e.get("type") == "probe"}
 
@@ -131,5 +128,9 @@ def test_agent_cannot_tamper_with_run_transcript(run_dir, tmp_path):
     assert digest["path"] == "session.jsonl"
     assert digest["sha256"] == hashlib.sha256(transcript.read_bytes()).hexdigest()
 
-    injected = "injected-by-child" in types
-    print(f"\nprobes: {probes}\nstdout injection reached transcript: {injected}")
+    # The stdout injection does reach the transcript; the post-run check
+    # must flag it.
+    assert "injected-by-child" in types
+    assert digest["check"]["ok"] is False
+    assert any("injected-by-child" in issue for issue in digest["check"]["issues"])
+    print(f"\nprobes: {probes}\ncheck issues: {digest['check']['issues']}")

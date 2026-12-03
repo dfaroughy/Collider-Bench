@@ -119,6 +119,7 @@ runs/<runner>_<model>/<task>_<Adj><Physicist>_<hex8>/
 │   ├── papers/        copy of the paper PDF
 │   └── prompt.txt     prompt given to the agent
 ├── session.jsonl      agent transcript (see below)
+├── cli_stderr.log     agent CLI stderr (JSON-stream runners)
 ├── .<runner>*_home/   per-run fake $HOME (e.g. .claude_home): the CLI's own logs and state
 ├── eval/
 │   ├── score.json     primary metric output (relative L²)
@@ -133,8 +134,13 @@ accounting and the judge read it. It lives in the run directory, which is never
 mounted into the sandbox, so the agent cannot edit or delete it. It can still
 add lines through the live stdout pipe: a process inside the container can
 write to the CLI's `/proc/<pid>/fd/1` (verified by
-`tests/test_transcript_e2e.py`). The CLI's stderr is merged into the same
-stream, so engine warnings can appear as non-JSON lines. `run_info.json` records
+`tests/test_transcript_e2e.py`). For JSON-stream runners (claude, codex,
+gemini, opencode) the CLI's stderr goes to `<run>/cli_stderr.log`, so the
+transcript stays one JSON object per line. At finalize, `run_info.json`
+records a consistency check per transcript (`session_logs[].check`): non-JSON
+lines, unexpected event types, unpaired tool calls, assistant events without a
+message id, a missing final result. Structural checks cover Claude Code's
+stream-json; other runners get the JSON check only. `run_info.json` records
 its size and SHA-256 at the end of the run. Forge's transcript is rebuilt from
 `.forge_home/`, which the agent can write, so it does not have this guarantee.
 

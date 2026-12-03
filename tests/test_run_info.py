@@ -348,13 +348,14 @@ def test_session_log_digest_records_relative_path_size_and_sha256(tmp_path, fake
     log = tmp_path / "session.jsonl"
     log.write_bytes(b'{"type":"result"}\n')
     run_info.finalize_run_info(tmp_path, exit_code=0, session_logs=[log])
-    assert _read(tmp_path / "run_info.json")["session_logs"] == [
-        {
-            "path": "session.jsonl",
-            "bytes": log.stat().st_size,
-            "sha256": hashlib.sha256(log.read_bytes()).hexdigest(),
-        }
-    ]
+    (entry,) = _read(tmp_path / "run_info.json")["session_logs"]
+    check = entry.pop("check")
+    assert entry == {
+        "path": "session.jsonl",
+        "bytes": log.stat().st_size,
+        "sha256": hashlib.sha256(log.read_bytes()).hexdigest(),
+    }
+    assert check["checks"] == "generic" and check["ok"] is True  # no runner recorded
 
 
 def test_session_log_digest_skips_missing_and_falsy_logs(tmp_path, fake_usage):

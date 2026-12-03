@@ -15,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+from agent_runtime.transcript_check import check_transcript
 from agent_runtime.usage import parse_usage
 
 
@@ -88,8 +89,10 @@ def _final_score(scores: dict) -> dict:
     return final
 
 
-def _session_log_digests(session_logs: list[Path] | None, recast_dir: Path) -> list[dict]:
-    """Path (relative to the run dir when possible), size and SHA-256 per log."""
+def _session_log_digests(
+    session_logs: list[Path] | None, recast_dir: Path, runner: str
+) -> list[dict]:
+    """Path (relative to the run dir when possible), size, SHA-256 and consistency check."""
     digests = []
     for log_path in session_logs or []:
         if not log_path:
@@ -105,7 +108,17 @@ def _session_log_digests(session_logs: list[Path] | None, recast_dir: Path) -> l
             shown = str(log_path.relative_to(recast_dir))
         except ValueError:
             shown = str(log_path)
-        digests.append({"path": shown, "bytes": log_path.stat().st_size, "sha256": sha.hexdigest()})
+        check = check_transcript(log_path, runner)
+        if check["issues"]:
+            sys.stderr.write(f"transcript check ({shown}): {'; '.join(check['issues'])}\n")
+        digests.append(
+            {
+                "path": shown,
+                "bytes": log_path.stat().st_size,
+                "sha256": sha.hexdigest(),
+                "check": check,
+            }
+        )
     return digests
 
 
@@ -120,8 +133,8 @@ def finalize_run_info(
 
     Adds: ended_at, exit_code, duration_wall_s, final_score (from scores),
     `usage` (summed across session_logs) if a parser found anything, and
-    `session_logs`: path, size and SHA-256 of each existing transcript, so a
-    later edit on disk is detectable.
+    `session_logs`: path, size, SHA-256 and a consistency check (see
+    transcript_check) of each existing transcript.
     """
     try:
         recast_dir = Path(recast_dir)
@@ -143,7 +156,7 @@ def finalize_run_info(
         usage = _aggregate_usage(session_logs, runner, model)
         if usage is not None:
             info["usage"] = usage
-        digests = _session_log_digests(session_logs, recast_dir)
+        digests = _session_log_digests(session_logs, recast_dir, runner)
         if digests:
             info["session_logs"] = digests
         info_path.write_text(json.dumps(info, indent=2))
