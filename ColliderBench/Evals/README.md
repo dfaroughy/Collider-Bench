@@ -148,9 +148,10 @@ Every CLI reads from the run directory:
 ```
 <run_dir>/
   run_info.json                            # task_id, runner, model, usage
+  session.jsonl                            # vendor-native event stream (judge only;
+                                           # outside the sandbox-mounted workspace)
   workspace/
     results/<file>.yaml                    # agent's filled histogram
-    session.jsonl                          # vendor-native event stream (judge only)
     report.md, datasets.yaml, results.json # judge artifacts (optional)
 ```
 

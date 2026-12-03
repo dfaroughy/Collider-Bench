@@ -26,26 +26,33 @@ def _write_jsonl(path: Path, messages: list[dict]) -> Path:
     return path
 
 
-def test_find_session_logs_prefers_nonempty_jsonl(tmp_path):
+def test_find_session_logs_returns_run_dir_transcript(tmp_path):
     jsonl = tmp_path / "session.jsonl"
-    text = tmp_path / "session_log.txt"
     jsonl.write_text('{"type":"thread.started"}\n')
-    text.write_text("fallback")
     assert find_session_logs(tmp_path) == [jsonl]
 
 
-def test_find_session_logs_falls_back_to_text(tmp_path):
-    text = tmp_path / "session_log.txt"
-    text.write_text("fallback")
-    assert find_session_logs(tmp_path) == [text]
+def test_find_session_logs_ignores_workspace_copies(tmp_path):
+    # The workspace is agent-writable, so a transcript there is not trusted
+    # and there is no fallback to it (or to the legacy session_log.txt).
+    ws = tmp_path / "workspace"
+    ws.mkdir()
+    (ws / "session.jsonl").write_text('{"type":"thread.started"}\n')
+    (ws / "session_log.txt").write_text("fallback")
+    (tmp_path / "session_log.txt").write_text("fallback")
+    assert find_session_logs(tmp_path) == []
 
 
-def test_find_session_logs_uses_text_when_jsonl_empty(tmp_path):
-    jsonl = tmp_path / "session.jsonl"
-    text = tmp_path / "session_log.txt"
-    jsonl.touch()
-    text.write_text("fallback")
-    assert find_session_logs(tmp_path) == [text]
+def test_find_session_logs_matches_harness_transcript_name(tmp_path):
+    # Evals does not import the harness; pin the shared filename here.
+    from agent_runtime.paths import SESSION_LOG_NAME, session_log
+
+    session_log(tmp_path).write_text("{}\n")
+    assert find_session_logs(tmp_path) == [tmp_path / SESSION_LOG_NAME]
+
+
+def test_find_session_logs_missing_transcript(tmp_path):
+    assert find_session_logs(tmp_path) == []
 
 
 def test_extract_session_summary_claude(tmp_path):

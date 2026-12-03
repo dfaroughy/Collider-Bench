@@ -117,20 +117,23 @@ runs/<runner>_<model>/<task>_<Adj><Physicist>_<hex8>/
 │   ├── results/       null-filled YAMLs — agent fills these in place
 │   ├── bin/           run-analysis + agent CLI on $PATH
 │   ├── papers/        copy of the paper PDF
-│   ├── prompt.txt     prompt given to the agent
-│   └── session.jsonl  agent transcript (see below)
+│   └── prompt.txt     prompt given to the agent
+├── session.jsonl      agent transcript (see below)
 ├── .<runner>*_home/   per-run fake $HOME (e.g. .claude_home): the CLI's own logs and state
 ├── eval/
 │   ├── score.json     primary metric output (relative L²)
 │   ├── plots/         reference vs agent histograms
 │   └── judge_*.{json,md}   only if --judge was passed
-└── run_info.json      wall_s, cost_usd, tokens
+└── run_info.json      wall_s, cost_usd, tokens, transcript SHA-256
 ```
 
 `session.jsonl` is written by the harness on the host from the agent CLI's
 stdout stream (forge's is rebuilt post-run from its SQLite DB). Usage/cost
-accounting and the judge read it. It sits inside the rw-mounted workspace, so
-the agent can read or modify it during the run.
+accounting and the judge read it. It lives in the run directory, which is never
+mounted into the sandbox, so the agent cannot edit or delete it; it can only
+add bytes through its own stdout while the run is live. `run_info.json` records
+its size and SHA-256 at the end of the run. Forge's transcript is rebuilt from
+`.forge_home/`, which the agent can write, so it does not have this guarantee.
 
 `score.json` key fields: `task_id`, `n_bins`, `n_filled`,
 `normalization.{Delta, relative_l2}`, `shape.{relative_l2, jensen_shannon}`.

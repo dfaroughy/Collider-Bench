@@ -283,7 +283,8 @@ def test_run_receives_the_wrapped_command_and_the_same_env_object_as_the_sandbox
     assert args[0] is _CMD
     assert args[1:3] == ("PROMPT", _WS)
     assert args[3] is _env(rec)  # one env dict shared by sandbox_command and run
-    assert args[4] == _WS / "session.jsonl"
+    # Transcript goes to the run dir, outside the sandbox-mounted workspace.
+    assert args[4] == _WS.parent / "session.jsonl"
     assert len(args) == 5
     assert kwargs == {"walltime_s": 3600.0}
 

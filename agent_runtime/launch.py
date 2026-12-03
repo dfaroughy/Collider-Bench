@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from agent_runtime import paths as bench_paths
 from agent_runtime.config import (
     load_config,
     preflight_local_endpoint,
@@ -195,7 +196,7 @@ def _run_in_sandbox(
             prompt,
             workspace,
             env,
-            workspace / "session.jsonl",
+            bench_paths.session_log(workspace.parent),
             walltime_s=walltime_s,
         )
     finally:
@@ -463,7 +464,7 @@ def launch_single_run(
             exit_code=exit_code,
             started_at=started_at,
             scores=scores,
-            session_logs=[workspace / "session.jsonl"],
+            session_logs=[bench_paths.session_log(recast_path)],
         )
 
     print(f"\nDone. Results in {workspace}")

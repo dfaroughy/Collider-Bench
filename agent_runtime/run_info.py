@@ -9,6 +9,7 @@ into it at run finalize.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import time
@@ -69,6 +70,27 @@ def _aggregate_usage(
     return usage_total
 
 
+def _session_log_digests(session_logs: list[Path] | None, recast_dir: Path) -> list[dict]:
+    """Path (relative to the run dir when possible), size and SHA-256 per log."""
+    digests = []
+    for log_path in session_logs or []:
+        if not log_path:
+            continue
+        log_path = Path(log_path)
+        if not log_path.is_file():
+            continue
+        sha = hashlib.sha256()
+        with open(log_path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                sha.update(chunk)
+        try:
+            shown = str(log_path.relative_to(recast_dir))
+        except ValueError:
+            shown = str(log_path)
+        digests.append({"path": shown, "bytes": log_path.stat().st_size, "sha256": sha.hexdigest()})
+    return digests
+
+
 def finalize_run_info(
     recast_dir: Path,
     exit_code: int,
@@ -79,7 +101,9 @@ def finalize_run_info(
     """Merge end-of-run metadata into run_info.json. Best-effort; never raises.
 
     Adds: ended_at, exit_code, duration_wall_s, final_score (from scores),
-    and `usage` (summed across session_logs) if a parser found anything.
+    `usage` (summed across session_logs) if a parser found anything, and
+    `session_logs`: path, size and SHA-256 of each existing transcript, so a
+    later edit on disk is detectable.
     """
     try:
         recast_dir = Path(recast_dir)
@@ -107,6 +131,9 @@ def finalize_run_info(
         usage = _aggregate_usage(session_logs, runner, model)
         if usage is not None:
             info["usage"] = usage
+        digests = _session_log_digests(session_logs, recast_dir)
+        if digests:
+            info["session_logs"] = digests
         info_path.write_text(json.dumps(info, indent=2))
         return info_path
     except Exception as exc:

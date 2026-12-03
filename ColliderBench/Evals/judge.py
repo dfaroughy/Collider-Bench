@@ -194,17 +194,15 @@ JUDGE_PROMPT_TEMPLATE = """\
 # ── Session log extraction ──────────────────────────────────────────────────
 
 
-def find_session_logs(workspace: Path) -> list[Path]:
-    """Return the best available session log without favoring a vendor format.
+def find_session_logs(run_dir: Path) -> list[Path]:
+    """Return the run's transcript, ``<run>/session.jsonl``, if it exists.
 
-    Prefer a non-empty native JSONL stream, then a non-empty plain-text log.
-    Empty files are returned only when no non-empty alternative exists.
+    Only the run-dir copy is accepted. The harness writes it on the host,
+    outside the sandbox's writable workspace, so the agent cannot have edited
+    it; a transcript inside the workspace is not trusted.
     """
-    candidates = [workspace / "session.jsonl", workspace / "session_log.txt"]
-    nonempty = [path for path in candidates if path.is_file() and path.stat().st_size > 0]
-    if nonempty:
-        return [nonempty[0]]
-    return [path for path in candidates if path.is_file()][:1]
+    path = run_dir / "session.jsonl"
+    return [path] if path.is_file() else []
 
 
 def extract_session_summary(
@@ -826,7 +824,7 @@ def main():
         sys.exit(1)
 
     workspace = rp["workspace"]
-    session_logs = find_session_logs(workspace)
+    session_logs = find_session_logs(rp["run_dir"])
     artifacts = [
         p
         for p in (workspace / f for f in ("report.md", "datasets.yaml", "results.json"))
@@ -842,7 +840,7 @@ def main():
         return
 
     if not session_logs:
-        print(f"ERROR: no session.jsonl in {workspace}", file=sys.stderr)
+        print(f"ERROR: no session.jsonl in {rp['run_dir']}", file=sys.stderr)
         sys.exit(1)
 
     scores = run_judge(

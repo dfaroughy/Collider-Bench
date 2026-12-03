@@ -2,7 +2,7 @@
 
 Each vendor is one `RunnerSpec` literal plus, where needed, named pre-launch
 or post-run hooks that prepare per-run state (e.g. seed OAuth creds into a
-workspace-relative dir, mine the forge SQLite DB into session.jsonl).
+workspace-relative dir, mine the forge SQLite DB into <run>/session.jsonl).
 
 Auto-imported from `agent_runtime/runners.py` so the runners self-register.
 Adding a new vendor is a single RunnerSpec at the bottom — no class hierarchy.
@@ -15,6 +15,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from agent_runtime import paths as bench_paths
 from agent_runtime.runner_spec import (
     LaunchPrep,
     RunnerSpec,
@@ -128,7 +129,7 @@ def _truncate_long_strings(obj: object) -> object:
 
 
 def _forge_post_run(sandbox: Path) -> None:
-    """Convert forge's SQLite conversation DB into <workspace>/session.jsonl.
+    """Convert forge's SQLite conversation DB into <run>/session.jsonl.
 
     Forge stores conversation state in `~/.forge/.forge.db`; the
     `conversations.context` JSON column holds the full message history
@@ -168,7 +169,9 @@ def _forge_post_run(sandbox: Path) -> None:
         sys.stderr.write(f"_forge_post_run: {exc}\n")
         return
     messages = ctx.get("messages") or []
-    out_path = Path(sandbox) / "session.jsonl"
+    # The sandbox dir is the run's workspace; the transcript lives one level
+    # up, outside every sandbox mount (see paths.session_log).
+    out_path = bench_paths.session_log(Path(sandbox).parent)
     try:
         with open(out_path, "w") as f:
             # First line: a synthetic `init` event holding conversation-level

@@ -2,7 +2,7 @@
 
 Three independently-testable pieces:
   1. `_truncate_long_strings`  — recursive string-shortening for bash-output bloat.
-  2. `_forge_post_run`         — reads .forge_home/.forge/.forge.db, writes session.jsonl.
+  2. `_forge_post_run`         — reads .forge_home/.forge/.forge.db, writes <run>/session.jsonl.
   3. `parse_forge_usage`       — sums per-message DeepSeek `usage` blocks from the JSONL.
 
 These run without forge installed: we synthesize the SQLite DB ourselves
@@ -147,7 +147,7 @@ def test_forge_post_run_no_db_silent(tmp_path):
     """Missing DB must not raise — the run may have crashed before forge wrote."""
     ws = _setup_run_dir(tmp_path, ctx=None)
     _forge_post_run(ws)  # should not raise
-    assert not (ws / "session.jsonl").exists()
+    assert not (ws.parent / "session.jsonl").exists()
 
 
 def test_forge_post_run_writes_session_jsonl(tmp_path):
@@ -164,7 +164,8 @@ def test_forge_post_run_writes_session_jsonl(tmp_path):
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
 
-    sj = ws / "session.jsonl"
+    sj = ws.parent / "session.jsonl"
+    assert not (ws / "session.jsonl").exists()  # never inside the sandbox mount
     assert sj.is_file()
     lines = sj.read_text().splitlines()
     # 1 init event + 3 messages
@@ -196,7 +197,7 @@ def test_forge_post_run_truncates_long_content(tmp_path):
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
 
-    sj = ws / "session.jsonl"
+    sj = ws.parent / "session.jsonl"
     # Whole file must be far smaller than the raw 50KB content.
     assert sj.stat().st_size < 10_000
     user_line = json.loads(sj.read_text().splitlines()[1])
@@ -235,7 +236,7 @@ def test_forge_post_run_picks_newest_conversation(tmp_path):
     ws.mkdir()
     _forge_post_run(ws)
 
-    init = json.loads((ws / "session.jsonl").read_text().splitlines()[0])
+    init = json.loads((ws.parent / "session.jsonl").read_text().splitlines()[0])
     assert init["conversation_id"] == "new"
     assert init["model"] == "new-model"
 
@@ -248,7 +249,7 @@ def test_forge_post_run_corrupt_db_silent(tmp_path):
     ws = tmp_path / "workspace"
     ws.mkdir()
     _forge_post_run(ws)  # must not raise
-    assert not (ws / "session.jsonl").exists()
+    assert not (ws.parent / "session.jsonl").exists()
 
 
 def test_forge_post_run_invalid_context_json_silent(tmp_path):
@@ -271,7 +272,7 @@ def test_forge_post_run_invalid_context_json_silent(tmp_path):
     ws = tmp_path / "workspace"
     ws.mkdir()
     _forge_post_run(ws)  # must not raise
-    assert not (ws / "session.jsonl").exists()
+    assert not (ws.parent / "session.jsonl").exists()
 
 
 # ── parse_forge_usage ───────────────────────────────────────────────────────
@@ -299,7 +300,7 @@ def test_parse_forge_usage_no_assistant_messages(tmp_path):
     }
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
-    assert parse_forge_usage(ws / "session.jsonl", "deepseek-v4-pro") == {}
+    assert parse_forge_usage(ws.parent / "session.jsonl", "deepseek-v4-pro") == {}
 
 
 def test_parse_forge_usage_sums_across_assistant_turns(tmp_path):
@@ -318,7 +319,7 @@ def test_parse_forge_usage_sums_across_assistant_turns(tmp_path):
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
 
-    u = parse_forge_usage(ws / "session.jsonl", "deepseek-v4-pro")
+    u = parse_forge_usage(ws.parent / "session.jsonl", "deepseek-v4-pro")
     assert u["input_tokens"] == 6000  # 1000 + 2000 + 3000
     assert u["cache_read_tokens"] == 5000  # 800 + 1700 + 2500
     assert u["output_tokens"] == 60  # 10 + 20 + 30
@@ -338,7 +339,7 @@ def test_parse_forge_usage_cost_math(tmp_path):
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
 
-    u = parse_forge_usage(ws / "session.jsonl", "deepseek-v4-pro")
+    u = parse_forge_usage(ws.parent / "session.jsonl", "deepseek-v4-pro")
     # 200_000 × 1.74e-6 + 800_000 × 1.45e-8 + 10_000 × 3.48e-6
     expected = 200_000 * 1.74e-6 + 800_000 * 1.45e-8 + 10_000 * 3.48e-6
     assert u["api_cost_usd"] == pytest.approx(expected, abs=1e-6)
@@ -370,7 +371,7 @@ def test_parse_forge_usage_unknown_model_flags_unpriced(tmp_path):
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
 
-    u = parse_forge_usage(ws / "session.jsonl", "made-up-model-v9")
+    u = parse_forge_usage(ws.parent / "session.jsonl", "made-up-model-v9")
     assert u["cost_priced"] is False
     assert u["api_cost_usd"] == 0.0
     assert u["input_tokens"] == 1000
@@ -390,7 +391,7 @@ def test_parse_forge_usage_tolerates_plain_int_usage(tmp_path):
     ws = _setup_run_dir(tmp_path, ctx)
     _forge_post_run(ws)
 
-    u = parse_forge_usage(ws / "session.jsonl", "deepseek-v4-pro")
+    u = parse_forge_usage(ws.parent / "session.jsonl", "deepseek-v4-pro")
     assert u["input_tokens"] == 500
     assert u["output_tokens"] == 5
     assert u["cache_read_tokens"] == 100
