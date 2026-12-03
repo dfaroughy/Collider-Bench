@@ -596,7 +596,7 @@ def _fetch_arxiv_pdf(url: str, dest: Path) -> None:
     """
     ctx = ssl.create_default_context()
     tmp = dest.with_suffix(dest.suffix + ".tmp")
-    req = urllib.request.Request(url, headers={"User-Agent": "lhc-recast/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "collider-bench/1.1"})
     with urllib.request.urlopen(req, context=ctx, timeout=60) as resp, open(tmp, "wb") as fh:
         shutil.copyfileobj(resp, fh)
     # PDF files start with "%PDF-". Reject anything that doesn't (e.g. an

@@ -38,7 +38,7 @@ PromptBuilder = Callable[[str], str]
 
 def _parse_args(agent_name: str, argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description=f"{agent_name.title()} agent runner for the LHC-Recast benchmark.",
+        description=f"{agent_name.title()} agent runner for the Collider-Bench benchmark.",
     )
     parser.add_argument(
         "--config", default="", help="YAML config file (CLI flags override; see configs/)"

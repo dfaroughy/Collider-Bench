@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simple agent runner for the LHC-Recast benchmark.
+"""Simple agent runner for the Collider-Bench benchmark.
 
 Usage:
     # Preferred (dispatches via the unified launcher; handles compute wrap):

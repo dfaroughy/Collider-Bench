@@ -3,8 +3,8 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lhc-recast"
-version = "0.1.0"
+name = "collider-bench"
+version = "1.1.0"
 description = "Benchmarking AI Agents with Particle Physics Analysis Reproduction."
 requires-python = ">=3.10"
 readme = "README.md"
@@ -38,6 +38,8 @@ hub = [
 [project.scripts]
 # Convenience entry point — the production path is still `scripts/run-agent`,
 # which also handles Perlmutter salloc/srun wrapping.
+collider-bench-simple = "agents.simple.run:main"
+# Old name, kept so existing scripts keep working.
 lhc-recast-simple = "agents.simple.run:main"
 
 [tool.setuptools.packages.find]

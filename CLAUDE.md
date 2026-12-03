@@ -130,8 +130,11 @@ runs/<runner>_<model>/<task>_<Adj><Physicist>_<hex8>/
 `session.jsonl` is written by the harness on the host from the agent CLI's
 stdout stream (forge's is rebuilt post-run from its SQLite DB). Usage/cost
 accounting and the judge read it. It lives in the run directory, which is never
-mounted into the sandbox, so the agent cannot edit or delete it; it can only
-add bytes through its own stdout while the run is live. `run_info.json` records
+mounted into the sandbox, so the agent cannot edit or delete it. It can still
+add lines through the live stdout pipe: a process inside the container can
+write to the CLI's `/proc/<pid>/fd/1` (verified by
+`tests/test_transcript_e2e.py`). The CLI's stderr is merged into the same
+stream, so engine warnings can appear as non-JSON lines. `run_info.json` records
 its size and SHA-256 at the end of the run. Forge's transcript is rebuilt from
 `.forge_home/`, which the agent can write, so it does not have this guarantee.
 
